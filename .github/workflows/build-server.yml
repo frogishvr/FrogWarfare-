@@ -25,8 +25,17 @@ jobs:
           sudo apt-get install -y unzip
           mkdir -p server-project
           unzip -q frog-warfare-test-package-godot-4.8.zip -d server-project
-          test -f server-project/frog_work/Dockerfile
-          test -f server-project/frog_work/project.godot
+          DOCKERFILE="$(find server-project -name Dockerfile -type f -print -quit)"
+          if [ -z "$DOCKERFILE" ]; then
+            echo "No Dockerfile found in the uploaded package."
+            exit 1
+          fi
+          PROJECT_DIR="$(dirname "$DOCKERFILE")"
+          if [ ! -f "$PROJECT_DIR/project.godot" ]; then
+            echo "project.godot was not found beside the Dockerfile."
+            exit 1
+          fi
+          echo "DOCKER_CONTEXT=$PROJECT_DIR" >> "$GITHUB_ENV"
 
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v3
@@ -41,7 +50,7 @@ jobs:
       - name: Build and publish Linux server image
         uses: docker/build-push-action@v6
         with:
-          context: server-project/frog_work
+          context: ${{ env.DOCKER_CONTEXT }}
           platforms: linux/amd64
           push: true
           tags: ghcr.io/${{ github.repository_owner }}/frog-warfare-server:latest
