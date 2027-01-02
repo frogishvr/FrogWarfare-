@@ -45,6 +45,43 @@ jobs:
           unzip -q templates.tpz -d templates-unpacked
           cp -a templates-unpacked/templates/. "$HOME/.local/share/godot/export_templates/4.3.stable/"
 
+      - name: Enable Gradle build for OpenXR
+        run: |
+          python3 - <<'PY'
+          import os, re
+          from pathlib import Path
+
+          preset = Path(os.environ["PROJECT_DIR"]) / "export_presets.cfg"
+          if not preset.is_file():
+              raise SystemExit("export_presets.cfg was not found in the Godot project")
+          lines = preset.read_text().splitlines()
+          android_id = None
+          for i, line in enumerate(lines):
+              m = re.fullmatch(r"\\[preset\\.(\\d+)\\]", line.strip())
+              if m:
+                  end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("[")), len(lines))
+                  if any(x.strip() == 'name="Android"' for x in lines[i + 1:end]):
+                      android_id = m.group(1)
+                      break
+          if android_id is None:
+              raise SystemExit('No export preset named "Android" was found')
+          section = f"[preset.{android_id}.options]"
+          try:
+              start = lines.index(section)
+          except ValueError:
+              lines.extend(["", section, "gradle_build/use_gradle_build=true"])
+          else:
+              end = next((j for j in range(start + 1, len(lines)) if lines[j].startswith("[")), len(lines))
+              key = "gradle_build/use_gradle_build="
+              existing = next((j for j in range(start + 1, end) if lines[j].startswith(key)), None)
+              if existing is None:
+                  lines.insert(end, key + "true")
+              else:
+                  lines[existing] = key + "true"
+          preset.write_text("\\n".join(lines) + "\\n")
+          print(f"Enabled Gradle build in Android preset {android_id}")
+          PY
+
       - name: Import project resources
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
