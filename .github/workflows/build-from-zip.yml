@@ -5,6 +5,7 @@ on:
   push:
     paths:
       - 'FrogWarfare-cloud-build-project.zip'
+      - '.github/workflows/build-from-zip.yml'
 
 jobs:
   android-export:
@@ -17,6 +18,10 @@ jobs:
         run: |
           test -f FrogWarfare-cloud-build-project.zip
           unzip -oq FrogWarfare-cloud-build-project.zip -d .
+          PROJECT_DIR="$(find . -name project.godot -not -path './.git/*' -printf '%h\n' | head -n 1)"
+          test -n "$PROJECT_DIR"
+          echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
+          echo "Godot project found at: $PROJECT_DIR"
 
       - name: Set up Java
         uses: actions/setup-java@v4
@@ -24,11 +29,12 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
-
+      # GitHub's Ubuntu runner already includes Android command-line tools.
+      # Avoid setup-android@v3's deprecated 'tools' package installation.
       - name: Install Android SDK packages
-        run: sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
+        run: |
+          yes | sdkmanager --licenses >/dev/null
+          sdkmanager "platform-tools" "platforms;android-34" "build-tools;34.0.0"
 
       - name: Install Godot 4.3 and export templates
         run: |
@@ -44,20 +50,20 @@ jobs:
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
-        run: godot --headless --editor --path . --quit
+        run: godot --headless --editor --path "$PROJECT_DIR" --quit
 
       - name: Export Quest APK
         env:
           ANDROID_HOME: ${{ env.ANDROID_HOME }}
           ANDROID_SDK_ROOT: ${{ env.ANDROID_HOME }}
         run: |
-          mkdir -p build
-          godot --headless --path . --export-debug "Android" build/FrogWarfare.apk
+          mkdir -p "$PROJECT_DIR/build"
+          godot --headless --path "$PROJECT_DIR" --export-debug "Android" "$PROJECT_DIR/build/FrogWarfare.apk"
 
       - name: Upload APK artifact
         uses: actions/upload-artifact@v4
         with:
           name: FrogWarfare-Quest-APK
-          path: build/FrogWarfare.apk
+          path: ${{ env.PROJECT_DIR }}/build/FrogWarfare.apk
           if-no-files-found: error
           retention-days: 14
