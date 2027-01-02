@@ -57,7 +57,7 @@ jobs:
           lines = preset.read_text().splitlines()
           android_id = None
           for i, line in enumerate(lines):
-              m = re.fullmatch(r"\\[preset\\.(\\d+)\\]", line.strip())
+              m = re.fullmatch(r"\[preset\.(\d+)\]", line.strip())
               if m:
                   end = next((j for j in range(i + 1, len(lines)) if lines[j].startswith("[")), len(lines))
                   if any(x.strip() == 'name="Android"' for x in lines[i + 1:end]):
@@ -78,7 +78,7 @@ jobs:
                   lines.insert(end, key + "true")
               else:
                   lines[existing] = key + "true"
-          preset.write_text("\\n".join(lines) + "\\n")
+          preset.write_text("\n".join(lines) + "\n")
           print(f"Enabled Gradle build in Android preset {android_id}")
           PY
 
