@@ -23,6 +23,53 @@ jobs:
           echo "PROJECT_DIR=$PROJECT_DIR" >> "$GITHUB_ENV"
           echo "Godot project found at: $PROJECT_DIR"
 
+      - name: Apply Quest OpenXR startup fix
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p = Path(os.environ["GITHUB_WORKSPACE"]) / os.environ.get("PROJECT_DIR", "")
+          script = p / "main.gd"
+          if not script.is_file():
+              matches = list(Path(os.environ["GITHUB_WORKSPACE"]).rglob("main.gd"))
+              if not matches:
+                  raise SystemExit("main.gd not found in exported project")
+              script = matches[0]
+          source = script.read_text()
+          old = '''func _ready():
+          \tvar xr = XRServer.find_interface("OpenXR")
+          \tvr = xr != null and xr.is_initialized()
+          \tif vr:
+          \t\tget_viewport().use_xr = true
+          \t\tDisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+          '''
+          new = '''func _ready():
+          \t# Initialize OpenXR explicitly before checking headset state.
+          \tvar xr = XRServer.find_interface("OpenXR")
+          \tif xr != null:
+          \t\tif not xr.is_initialized():
+          \t\t\tvar xr_started = xr.initialize()
+          \t\t\tif not xr_started:
+          \t\t\t\tpush_error("OpenXR initialization failed. Check Quest runtime and Android export settings.")
+          \t\tvr = xr != null and xr.is_initialized()
+          \telse:
+          \t\tpush_error("OpenXR interface was not found. Check Android OpenXR export settings.")
+          \tif vr:
+          \t\tget_viewport().use_xr = true
+          \t\tDisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
+          \telse:
+          \t\tpush_warning("OpenXR is not active; running in desktop mode.")
+          '''
+          if old not in source:
+              if "xr.initialize()" in source:
+                  print("OpenXR initialization already present; leaving source unchanged.")
+              else:
+                  raise SystemExit("Expected original OpenXR startup block was not found; refusing an unsafe patch.")
+          else:
+              script.write_text(source.replace(old, new, 1))
+              print(f"Applied OpenXR startup fix to {script}")
+          PY
+
       - name: Set up Java
         uses: actions/setup-java@v4
         with:
